@@ -1,9 +1,105 @@
 "use client";
 
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+
+interface DashboardData {
+  user: {
+    name: string;
+    fullName: string;
+    membershipTier: string;
+    greeting: string;
+  };
+  summary: {
+    currentBalance: {
+      amount: number;
+      change: number;
+      trend: string;
+      sparkline: number[];
+    };
+    monthlySpending: {
+      amount: number;
+      change: number;
+      trend: string;
+      comparisonText: string;
+    };
+    savingsGoal: {
+      name: string;
+      current: number;
+      target: number;
+      percentage: number;
+    };
+  };
+  spending: {
+    monthlyChart: Array<{
+      month: string;
+      amount: number;
+      percentage: number;
+      active?: boolean;
+    }>;
+  };
+}
+
+interface Transaction {
+  id: string;
+  merchant: string;
+  category: string;
+  icon: string;
+  amount: number;
+  timeAgo: string;
+  status: string;
+  type: string;
+  formattedAmount: string;
+}
 
 export default function DashboardPage() {
+  const router = useRouter();
   const [searchQuery, setSearchQuery] = useState("");
+  const [dashboardData, setDashboardData] = useState<DashboardData | null>(
+    null,
+  );
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    // Check authentication
+    const token = localStorage.getItem("authToken");
+    if (!token) {
+      router.push("/login");
+      return;
+    }
+
+    // Fetch dashboard data and transactions in parallel
+    Promise.all([
+      fetch("/api/dashboard").then((res) => res.json()),
+      fetch("/api/transactions?limit=4").then((res) => res.json()),
+    ])
+      .then(([dashData, transData]) => {
+        setDashboardData(dashData);
+        setTransactions(transData.transactions);
+        setIsLoading(false);
+      })
+      .catch((error) => {
+        console.error("Failed to fetch data:", error);
+        setIsLoading(false);
+      });
+  }, [router]);
+
+  if (isLoading || !dashboardData) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto"></div>
+          <p
+            className="body-lg text-on-surface-variant"
+            style={{ marginTop: "16px" }}
+          >
+            Loading your dashboard...
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex bg-background text-on-background">
@@ -197,26 +293,31 @@ export default function DashboardPage() {
                 </div>
               </div>
               <div className="hidden sm:block">
-                <p className="label-md text-primary">Alex Mercer</p>
+                <p className="label-md text-primary">
+                  {dashboardData.user.fullName}
+                </p>
                 <p
                   className="text-on-surface-variant uppercase tracking-wider"
                   style={{ fontSize: "10px" }}
                 >
-                  Premium Member
+                  {dashboardData.user.membershipTier}
                 </p>
               </div>
             </div>
           </div>
         </header>
 
-        <div className="max-w-7xl mx-auto" style={{ padding: "24px" }}>
+        <div
+          className="max-w-7xl "
+          style={{ padding: "24px", marginInline: "auto" }}
+        >
           {/* Welcome Header */}
           <section style={{ marginBottom: "40px" }}>
             <h2
               className="headline-lg text-on-background"
               style={{ marginBottom: "4px" }}
             >
-              Good morning, Alex
+              {dashboardData.user.greeting}, {dashboardData.user.name}
             </h2>
             <p className="body-lg text-on-surface-variant">
               Here&apos;s what&apos;s happening with your finances today.
@@ -250,39 +351,36 @@ export default function DashboardPage() {
                     <path d="M21 18v1c0 1.1-.9 2-2 2H5c-1.11 0-2-.9-2-2V5c0-1.1.89-2 2-2h14c1.1 0 2 .9 2 2v1h-9c-1.11 0-2 .9-2 2v8c0 1.1.89 2 2 2h9zm-9-2h10V8H12v8zm4-2.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z" />
                   </svg>
                 </div>
-                <p className="headline-lg text-primary">$24,560.00</p>
+                <p className="headline-lg text-primary">
+                  $
+                  {dashboardData.summary.currentBalance.amount
+                    .toFixed(2)
+                    .replace(/\B(?=(\d{3})+(?!\d))/g, ",")}
+                </p>
               </div>
               <div
                 className="flex items-center"
                 style={{ gap: "8px", marginTop: "16px" }}
               >
                 <div className="flex items-end h-8" style={{ gap: "4px" }}>
-                  <div
-                    className="w-1.5 bg-secondary opacity-30 rounded-full"
-                    style={{ height: "50%" }}
-                  ></div>
-                  <div
-                    className="w-1.5 bg-secondary opacity-50 rounded-full"
-                    style={{ height: "67%" }}
-                  ></div>
-                  <div
-                    className="w-1.5 bg-secondary opacity-40 rounded-full"
-                    style={{ height: "33%" }}
-                  ></div>
-                  <div
-                    className="w-1.5 bg-secondary opacity-70 rounded-full"
-                    style={{ height: "75%" }}
-                  ></div>
-                  <div
-                    className="w-1.5 bg-secondary rounded-full"
-                    style={{ height: "100%" }}
-                  ></div>
+                  {dashboardData.summary.currentBalance.sparkline.map(
+                    (height, i) => (
+                      <div
+                        key={i}
+                        className="w-1.5 bg-secondary rounded-full"
+                        style={{
+                          height: `${height}%`,
+                          opacity: 0.3 + i * 0.15,
+                        }}
+                      ></div>
+                    ),
+                  )}
                 </div>
                 <span
                   className="text-secondary font-semibold"
                   style={{ fontSize: "12px" }}
                 >
-                  +2.4% this week
+                  +{dashboardData.summary.currentBalance.change}% this week
                 </span>
               </div>
             </div>
@@ -309,7 +407,12 @@ export default function DashboardPage() {
                     <path d="M20 4H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V6c0-1.11-.89-2-2-2zm0 14H4v-6h16v6zm0-10H4V6h16v2z" />
                   </svg>
                 </div>
-                <p className="headline-lg text-primary">$3,240.50</p>
+                <p className="headline-lg text-primary">
+                  $
+                  {dashboardData.summary.monthlySpending.amount
+                    .toFixed(2)
+                    .replace(/\B(?=(\d{3})+(?!\d))/g, ",")}
+                </p>
               </div>
               <div
                 className="flex items-center"
@@ -327,7 +430,7 @@ export default function DashboardPage() {
                   className="text-error font-semibold"
                   style={{ fontSize: "12px" }}
                 >
-                  12% more than last month
+                  {dashboardData.summary.monthlySpending.comparisonText}
                 </span>
               </div>
             </div>
@@ -348,10 +451,11 @@ export default function DashboardPage() {
                   className="headline-md text-primary"
                   style={{ marginBottom: "4px" }}
                 >
-                  New Car
+                  {dashboardData.summary.savingsGoal.name}
                 </p>
                 <p className="body-sm text-on-surface-variant">
-                  82% of $10,000
+                  {dashboardData.summary.savingsGoal.percentage}% of $
+                  {dashboardData.summary.savingsGoal.target.toLocaleString()}
                 </p>
               </div>
               <div className="relative w-20 h-20">
@@ -372,7 +476,11 @@ export default function DashboardPage() {
                     stroke="#006c49"
                     strokeWidth="8"
                     strokeDasharray="251.2"
-                    strokeDashoffset="45"
+                    strokeDashoffset={
+                      251.2 -
+                      (251.2 * dashboardData.summary.savingsGoal.percentage) /
+                        100
+                    }
                     strokeLinecap="round"
                     transform="rotate(-90 50 50)"
                   />
@@ -385,7 +493,7 @@ export default function DashboardPage() {
                     fontSize="14"
                     fontWeight="600"
                   >
-                    82%
+                    {dashboardData.summary.savingsGoal.percentage}%
                   </text>
                 </svg>
               </div>
@@ -422,14 +530,7 @@ export default function DashboardPage() {
               className="h-64 flex items-end justify-between"
               style={{ gap: "16px", padding: "0 16px" }}
             >
-              {[
-                { month: "Jan", height: "45%" },
-                { month: "Feb", height: "65%" },
-                { month: "Mar", height: "55%" },
-                { month: "Apr", height: "85%", active: true, value: "$4,200" },
-                { month: "May", height: "70%" },
-                { month: "Jun", height: "60%" },
-              ].map((bar, index) => (
+              {dashboardData.spending.monthlyChart.map((bar, index) => (
                 <div
                   key={index}
                   className="flex-1 flex flex-col items-center group"
@@ -441,7 +542,7 @@ export default function DashboardPage() {
                         ? "bg-secondary"
                         : "bg-primary-container opacity-30 group-hover:opacity-50"
                     }`}
-                    style={{ height: bar.height }}
+                    style={{ height: `${bar.percentage}%` }}
                   >
                     {bar.active && (
                       <div
@@ -452,7 +553,7 @@ export default function DashboardPage() {
                           padding: "4px 8px",
                         }}
                       >
-                        {bar.value}
+                        ${bar.amount.toLocaleString()}
                       </div>
                     )}
                   </div>
@@ -490,159 +591,82 @@ export default function DashboardPage() {
             </div>
 
             <div className="flex flex-col" style={{ gap: "4px" }}>
-              {/* Transaction 1 */}
-              <div
-                className="flex items-center justify-between hover:bg-surface-container-low rounded-xl transition-colors cursor-pointer border-b border-outline-variant last:border-0"
-                style={{ padding: "12px" }}
-              >
-                <div className="flex items-center" style={{ gap: "16px" }}>
-                  <div className="w-12 h-12 rounded-xl bg-surface-container-high flex items-center justify-center text-on-surface-variant">
-                    <svg
-                      className="w-6 h-6"
-                      fill="currentColor"
-                      viewBox="0 0 24 24"
-                      xmlns="http://www.w3.org/2000/svg"
-                    >
-                      <path d="M20 3H4v10c0 2.21 1.79 4 4 4h6c2.21 0 4-1.79 4-4v-3h2c1.11 0 2-.9 2-2V5c0-1.11-.89-2-2-2zm0 5h-2V5h2v3zM4 19h16v2H4z" />
-                    </svg>
-                  </div>
-                  <div>
-                    <p className="body-lg font-bold text-primary">Starbucks</p>
-                    <p
-                      className="text-on-surface-variant"
-                      style={{ fontSize: "12px" }}
-                    >
-                      Coffee • Today
-                    </p>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <p className="body-lg font-bold text-primary">-$5.40</p>
-                  <p
-                    className="text-on-surface-variant font-bold uppercase tracking-tighter"
-                    style={{ fontSize: "10px" }}
-                  >
-                    Pending
-                  </p>
-                </div>
-              </div>
+              {transactions.map((transaction) => {
+                const getIcon = (iconName: string) => {
+                  const icons: Record<string, string> = {
+                    coffee:
+                      "M20 3H4v10c0 2.21 1.79 4 4 4h6c2.21 0 4-1.79 4-4v-3h2c1.11 0 2-.9 2-2V5c0-1.11-.89-2-2-2zm0 5h-2V5h2v3zM4 19h16v2H4z",
+                    devices:
+                      "M4 6h18V4H4c-1.1 0-2 .9-2 2v11H0v3h14v-3H4V6zm19 2h-6c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h6c.55 0 1-.45 1-1V9c0-.55-.45-1-1-1zm-1 9h-4v-7h4v7z",
+                    payments:
+                      "M20 4H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V6c0-1.11-.89-2-2-2zm0 14H4v-6h16v6zm0-10H4V6h16v2z",
+                    shopping_cart:
+                      "M7 18c-1.1 0-1.99.9-1.99 2S5.9 22 7 22s2-.9 2-2-.9-2-2-2zM1 2v2h2l3.6 7.59-1.35 2.45c-.16.28-.25.61-.25.96 0 1.1.9 2 2 2h12v-2H7.42c-.14 0-.25-.11-.25-.25l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49c.08-.14.12-.31.12-.48 0-.55-.45-1-1-1H5.21l-.94-2H1zm16 16c-1.1 0-1.99.9-1.99 2s.89 2 1.99 2 2-.9 2-2-.9-2-2-2z",
+                    receipt_long:
+                      "M19 5v14H5V5h14m2-2H3v18h18V3zm-4 14H7v-1h10v1zm0-2H7v-1h10v1zm0-3H7V7h10v5z",
+                  };
+                  return icons[iconName] || icons.receipt_long;
+                };
 
-              {/* Transaction 2 */}
-              <div
-                className="flex items-center justify-between hover:bg-surface-container-low rounded-xl transition-colors cursor-pointer border-b border-outline-variant last:border-0"
-                style={{ padding: "12px" }}
-              >
-                <div className="flex items-center" style={{ gap: "16px" }}>
-                  <div className="w-12 h-12 rounded-xl bg-surface-container-high flex items-center justify-center text-on-surface-variant">
-                    <svg
-                      className="w-6 h-6"
-                      fill="currentColor"
-                      viewBox="0 0 24 24"
-                      xmlns="http://www.w3.org/2000/svg"
-                    >
-                      <path d="M4 6h18V4H4c-1.1 0-2 .9-2 2v11H0v3h14v-3H4V6zm19 2h-6c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h6c.55 0 1-.45 1-1V9c0-.55-.45-1-1-1zm-1 9h-4v-7h4v7z" />
-                    </svg>
-                  </div>
-                  <div>
-                    <p className="body-lg font-bold text-primary">
-                      Apple Store
-                    </p>
-                    <p
-                      className="text-on-surface-variant"
-                      style={{ fontSize: "12px" }}
-                    >
-                      Electronics • Yesterday
-                    </p>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <p className="body-lg font-bold text-primary">-$1,299.00</p>
-                  <p
-                    className="text-on-surface-variant font-bold uppercase tracking-tighter"
-                    style={{ fontSize: "10px" }}
+                return (
+                  <div
+                    key={transaction.id}
+                    className="flex items-center justify-between hover:bg-surface-container-low rounded-xl transition-colors cursor-pointer border-b border-outline-variant last:border-0"
+                    style={{ padding: "12px" }}
                   >
-                    Cleared
-                  </p>
-                </div>
-              </div>
-
-              {/* Transaction 3 - Income */}
-              <div
-                className="flex items-center justify-between hover:bg-surface-container-low rounded-xl transition-colors cursor-pointer border-b border-outline-variant last:border-0"
-                style={{ padding: "12px" }}
-              >
-                <div className="flex items-center" style={{ gap: "16px" }}>
-                  <div className="w-12 h-12 rounded-xl bg-secondary-container flex items-center justify-center text-on-secondary-container">
-                    <svg
-                      className="w-6 h-6"
-                      fill="currentColor"
-                      viewBox="0 0 24 24"
-                      xmlns="http://www.w3.org/2000/svg"
-                    >
-                      <path d="M20 4H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V6c0-1.11-.89-2-2-2zm0 14H4v-6h16v6zm0-10H4V6h16v2z" />
-                    </svg>
+                    <div className="flex items-center" style={{ gap: "16px" }}>
+                      <div
+                        className={`w-12 h-12 rounded-xl flex items-center justify-center ${
+                          transaction.type === "income"
+                            ? "bg-secondary-container text-on-secondary-container"
+                            : "bg-surface-container-high text-on-surface-variant"
+                        }`}
+                      >
+                        <svg
+                          className="w-6 h-6"
+                          fill="currentColor"
+                          viewBox="0 0 24 24"
+                          xmlns="http://www.w3.org/2000/svg"
+                        >
+                          <path d={getIcon(transaction.icon)} />
+                        </svg>
+                      </div>
+                      <div>
+                        <p className="body-lg font-bold text-primary">
+                          {transaction.merchant}
+                        </p>
+                        <p
+                          className="text-on-surface-variant"
+                          style={{ fontSize: "12px" }}
+                        >
+                          {transaction.category} \u2022 {transaction.timeAgo}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <p
+                        className={`body-lg font-bold ${
+                          transaction.type === "income"
+                            ? "text-secondary"
+                            : "text-primary"
+                        }`}
+                      >
+                        {transaction.formattedAmount}
+                      </p>
+                      <p
+                        className={`font-bold uppercase tracking-tighter ${
+                          transaction.type === "income"
+                            ? "text-secondary"
+                            : "text-on-surface-variant"
+                        }`}
+                        style={{ fontSize: "10px" }}
+                      >
+                        {transaction.status}
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <p className="body-lg font-bold text-primary">
-                      Monthly Salary
-                    </p>
-                    <p
-                      className="text-on-surface-variant"
-                      style={{ fontSize: "12px" }}
-                    >
-                      Income • 2 days ago
-                    </p>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <p className="body-lg font-bold text-secondary">+$4,500.00</p>
-                  <p
-                    className="text-secondary font-bold uppercase tracking-tighter"
-                    style={{ fontSize: "10px" }}
-                  >
-                    Deposited
-                  </p>
-                </div>
-              </div>
-
-              {/* Transaction 4 */}
-              <div
-                className="flex items-center justify-between hover:bg-surface-container-low rounded-xl transition-colors cursor-pointer border-b border-outline-variant last:border-0"
-                style={{ padding: "12px" }}
-              >
-                <div className="flex items-center" style={{ gap: "16px" }}>
-                  <div className="w-12 h-12 rounded-xl bg-surface-container-high flex items-center justify-center text-on-surface-variant">
-                    <svg
-                      className="w-6 h-6"
-                      fill="currentColor"
-                      viewBox="0 0 24 24"
-                      xmlns="http://www.w3.org/2000/svg"
-                    >
-                      <path d="M7 18c-1.1 0-1.99.9-1.99 2S5.9 22 7 22s2-.9 2-2-.9-2-2-2zM1 2v2h2l3.6 7.59-1.35 2.45c-.16.28-.25.61-.25.96 0 1.1.9 2 2 2h12v-2H7.42c-.14 0-.25-.11-.25-.25l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49c.08-.14.12-.31.12-.48 0-.55-.45-1-1-1H5.21l-.94-2H1zm16 16c-1.1 0-1.99.9-1.99 2s.89 2 1.99 2 2-.9 2-2-.9-2-2-2z" />
-                    </svg>
-                  </div>
-                  <div>
-                    <p className="body-lg font-bold text-primary">
-                      Whole Foods
-                    </p>
-                    <p
-                      className="text-on-surface-variant"
-                      style={{ fontSize: "12px" }}
-                    >
-                      Groceries • 3 days ago
-                    </p>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <p className="body-lg font-bold text-primary">-$124.30</p>
-                  <p
-                    className="text-on-surface-variant font-bold uppercase tracking-tighter"
-                    style={{ fontSize: "10px" }}
-                  >
-                    Cleared
-                  </p>
-                </div>
-              </div>
+                );
+              })}
             </div>
           </section>
         </div>

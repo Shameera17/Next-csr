@@ -1,25 +1,49 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { SubmitEventHandler, useState } from "react";
 
 export default function LoginPage() {
+  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState("");
 
   const handleSubmit: SubmitEventHandler<HTMLFormElement> = async (e) => {
     e.preventDefault();
     setIsLoading(true);
+    setError("");
 
-    // Simulate authentication
-    setTimeout(() => {
+    try {
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ email, password, rememberMe }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setError(data.message || "Login failed");
+        setIsLoading(false);
+        return;
+      }
+
+      // Store token in localStorage
+      localStorage.setItem("authToken", data.token);
+      localStorage.setItem("user", JSON.stringify(data.user));
+
+      // Redirect to dashboard
+      router.push("/dashboard");
+    } catch {
+      setError("Network error. Please try again.");
       setIsLoading(false);
-      alert(
-        "Sign in initiated. In a live environment, this would securely authenticate your credentials.",
-      );
-    }, 1500);
+    }
   };
 
   const togglePasswordVisibility = () => {
@@ -78,6 +102,16 @@ export default function LoginPage() {
             style={{ gap: "16px" }}
             onSubmit={handleSubmit}
           >
+            {/* Error Message */}
+            {error && (
+              <div
+                className="bg-error-container text-error rounded-lg body-sm"
+                style={{ padding: "12px 16px" }}
+              >
+                {error}
+              </div>
+            )}
+
             {/* Email Field */}
             <div className="flex flex-col" style={{ gap: "4px" }}>
               <label
@@ -90,7 +124,7 @@ export default function LoginPage() {
                 <input
                   className="w-full bg-surface border border-outline-variant rounded-lg body-lg text-on-surface focus:outline-none focus:border-secondary focus:ring-2 focus:ring-secondary focus:ring-opacity-15 transition-all"
                   id="email"
-                  placeholder="name@company.com"
+                  placeholder="alex@finclarity.com"
                   required
                   type="email"
                   value={email}
@@ -98,6 +132,12 @@ export default function LoginPage() {
                   style={{ padding: "12px 16px" }}
                 />
               </div>
+              <p
+                className="body-sm text-on-surface-variant"
+                style={{ fontSize: "11px", marginTop: "4px" }}
+              >
+                Try: alex@finclarity.com / password123
+              </p>
             </div>
 
             {/* Password Field */}
